@@ -57,6 +57,16 @@ EXPECTED_COLUMNS = [
     "Notes",
 ]
 
+# Columnas que el pipeline no usa: si Sleep Cycle deja de exportarlas
+# (las de Alertness desaparecieron en noviembre de 2026), la auditoría
+# avisa pero no se detiene.
+OPTIONAL_COLUMNS = {
+    "Steps",
+    "Alertness score",
+    "Alertness reaction time (seconds)",
+    "Alertness accuracy",
+}
+
 # Los diferentes guiones se consideran valores ausentes.
 NA_VALUES = ["", "—", "–", "-", "null", "NULL", "None", "N/A", "n/a"]
 
@@ -771,13 +781,27 @@ def main() -> int:
         column for column in df.columns if column not in EXPECTED_COLUMNS
     ]
 
-    if missing_columns:
+    required_missing = [
+        column for column in missing_columns if column not in OPTIONAL_COLUMNS
+    ]
+    optional_missing = [
+        column for column in missing_columns if column in OPTIONAL_COLUMNS
+    ]
+
+    if required_missing:
         print(
             "ERROR: faltan columnas necesarias:\n  - "
-            + "\n  - ".join(missing_columns),
+            + "\n  - ".join(required_missing),
             file=sys.stderr,
         )
         return 2
+
+    if optional_missing:
+        print(
+            "AVISO: el CSV no trae estas columnas opcionales (no se usan): "
+            + ", ".join(optional_missing),
+            file=sys.stderr,
+        )
 
     profile = profile_columns(df)
     row_audit = build_row_audit(df)

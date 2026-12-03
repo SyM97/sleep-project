@@ -70,6 +70,11 @@ DROP_COLUMNS = [
     "Alertness accuracy",
 ]
 
+# Columnas que se descartan sin usarse: si Sleep Cycle deja de exportarlas
+# (las de Alertness desaparecieron en noviembre de 2026), no deben bloquear
+# el pipeline.
+OPTIONAL_COLUMNS = set(DROP_COLUMNS)
+
 SPANISH_WEEKDAYS = {
     0: "lunes",
     1: "martes",
@@ -254,12 +259,21 @@ def load_source(csv_path: Path) -> pd.DataFrame:
     except Exception as exc:
         raise RuntimeError(f"No se pudo leer el CSV: {exc}") from exc
 
-    missing = [column for column in EXPECTED_COLUMNS if column not in source.columns]
+    absent = [column for column in EXPECTED_COLUMNS if column not in source.columns]
+    missing = [column for column in absent if column not in OPTIONAL_COLUMNS]
+    missing_optional = [column for column in absent if column in OPTIONAL_COLUMNS]
     unexpected = [column for column in source.columns if column not in EXPECTED_COLUMNS]
 
     if missing:
         raise ValueError(
             "Faltan columnas obligatorias:\n- " + "\n- ".join(missing)
+        )
+
+    if missing_optional:
+        print(
+            "AVISO: el CSV no trae estas columnas opcionales (no se usan): "
+            + ", ".join(missing_optional),
+            file=sys.stderr,
         )
 
     if unexpected:
